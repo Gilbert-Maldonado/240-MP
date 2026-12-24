@@ -16,3 +16,6 @@ Thumbs.db
 /.appimage-tools
 /.mpv-build
 /*.AppImage
+# Local auth/token files (always stored in DATA_ROOT, never committed)
+*auth.json
+spotify_auth.json

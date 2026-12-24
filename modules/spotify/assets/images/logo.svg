@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" preserveAspectRatio="xMinYMin">
+  <path d="M 7 3 L 18 1 L 18 4 L 9 5.5 L 9 15 L 7 15 Z M 16 3 L 18 3 L 18 13 L 16 13 Z M 3 13 L 8 13 L 8 14 L 9 14 L 9 17 L 8 17 L 8 18 L 3 18 L 3 17 L 2 17 L 2 14 L 3 14 Z M 12 11 L 17 11 L 17 12 L 18 12 L 18 15 L 17 15 L 17 16 L 12 16 L 12 15 L 11 15 L 11 12 L 12 12 Z" style="fill: rgb(255, 255, 255);"/>
+</svg>

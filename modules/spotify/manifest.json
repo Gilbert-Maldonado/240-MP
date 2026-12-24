@@ -1,0 +1,26 @@
+{
+  "id": "com.240mp.spotify",
+  "name": "SPOTIFY",
+  "icon": "assets/images/logo.svg",
+  "entry_point_qml": "views/Root.qml",
+  "settings": [
+    {
+      "key": "enabled",
+      "label": "Enabled",
+      "type": "toggle",
+      "default": "ON"
+    },
+    {
+      "key": "poll_interval",
+      "label": "Refresh Interval",
+      "type": "list_single",
+      "options": [
+        "3 SEC",
+        "5 SEC",
+        "10 SEC"
+      ],
+      "default": "5 SEC",
+      "description": "How often to check Spotify for track changes."
+    }
+  ]
+}
