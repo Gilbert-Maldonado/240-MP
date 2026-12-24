@@ -90,6 +90,19 @@ shuffle
 - **Line 2:** File path, folder path, `.m3u` playlist path, or YouTube URL
 - **Line 3 (optional):** `shuffle` (omit to play in order with resume support)
 
+### YouTube playlist NFC cards
+1. Install the latest `yt-dlp` on the Pi (one-time):
+   ```bash
+   sudo wget https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp -O /usr/local/bin/yt-dlp && sudo chmod a+rx /usr/local/bin/yt-dlp
+   ```
+2. Tap a blank card on the **NFC Reader** screen to create a stub file in `~/.local/share/240-MP/nfc_tags/`, then rename and edit it:
+   ```text
+   04:A1:B2:C3:D4:E5:F6
+   https://www.youtube.com/playlist?list=YOUR_PLAYLIST_ID
+   shuffle
+   ```
+   *(Omit `shuffle` to play sequentially with resume support. No reboot needed — `nfc_tags/` is rescanned on every tap. You can cap resolution to `480p`/`720p`/`1080p` in **Settings → NFC Reader → YouTube Video Resolution**.)*
+
 ---
 
 ## 4. Spotify "Now Playing" Display
