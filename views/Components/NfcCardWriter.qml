@@ -45,6 +45,11 @@ FocusScope {
     visible: false
     focus: visible
 
+    Component.onDestruction: {
+        if (visible && typeof nfcReaderBackend !== "undefined")
+            nfcReaderBackend.setCardCapture(false)
+    }
+
     function open() {
         phase = "armed"
         capturedUid = ""
@@ -105,9 +110,9 @@ FocusScope {
         target: writerRoot.visible && typeof nfcReaderBackend !== "undefined" ? nfcReaderBackend : null
         function onCardCaptured(uid, existing) {
             if (writerRoot.phase !== "armed") return
-            // One card per arm: disarm so a card left on the reader can't walk
-            // the dialog forward underneath the user.
-            nfcReaderBackend.setCardCapture(false)
+            // Keep capture armed until close() so global NFC playback cannot
+            // interrupt the writer while the user is confirming or finishing;
+            // the phase guard above ignores any extra taps.
             writerRoot.capturedUid   = uid
             writerRoot.existingTitle = existing
             writerRoot.choiceIndex   = 0
