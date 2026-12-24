@@ -17,6 +17,10 @@ FocusScope {
         if (event.key === Qt.Key_Escape || event.key === Qt.Key_Backspace || event.key === Qt.Key_Back) {
             goBack()
             event.accepted = true
+        } else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
+                   && nfcReaderBackend.readerConnected) {
+            navigateTo("WriteCardPicker.qml", {}, {})
+            event.accepted = true
         }
     }
 
@@ -118,6 +122,7 @@ FocusScope {
     Text {
         id: footer
         text: root.hints.back + ":BACK"
+              + (nfcReaderBackend.readerConnected ? " " + root.hints.select + ":WRITE CARD" : "")
         color: root.tertiaryColor
         font.family: root.globalFont
         anchors.bottom: parent.bottom

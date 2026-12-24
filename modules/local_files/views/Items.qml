@@ -20,28 +20,6 @@ FocusScope {
         return dot > 0 ? item.name.substring(0, dot) : item.name
     }
 
-    function cardTitleFor(item) {
-        if (!item) return ""
-        if (item.isFolder) return item.name
-        var dot = item.name.lastIndexOf(".")
-        return dot > 0 ? item.name.substring(0, dot) : item.name
-    }
-
-    function canShuffleItem(item) {
-        if (!item) return false
-        return item.isFolder || /\.m3u8?$/i.test(item.name)
-    }
-
-    function openCardWriterForCurrent() {
-        if (!cardWriter.available) return
-        var item = fileList.model ? fileList.model[fileList.currentIndex] : null
-        if (!item || !item.path) return
-        cardWriter.cardRef      = item.path
-        cardWriter.cardTitle    = cardTitleFor(item)
-        cardWriter.offerShuffle = canShuffleItem(item)
-        cardWriter.open()
-    }
-
     signal navigateTo(string path, var params, var listState)
     signal goBack()
 
@@ -168,10 +146,6 @@ FocusScope {
             }
         }
 
-        Keys.onSpacePressed: {
-            itemsRoot.openCardWriterForCurrent()
-        }
-
         Keys.onUpPressed: {
             if (count === 0) return
             if (currentIndex > 0) currentIndex--
@@ -203,7 +177,6 @@ FocusScope {
     Text {
         id: footer
         text: root.hints.back + ":BACK " + root.hints.navigate + ":NAVIGATE " + root.hints.select + ":SELECT"
-              + (cardWriter.available && fileList.count > 0 ? " " + root.hints.play_pause + ":WRITE NFC" : "")
         color: root.tertiaryColor
         font.family: root.globalFont
         anchors.bottom: parent.bottom
@@ -211,16 +184,5 @@ FocusScope {
         anchors.bottomMargin: root.sh * 0.1041667 //50
         anchors.leftMargin: root.sw * 0.125 //80
         font.pixelSize: root.sh * 0.0333333 //16
-    }
-
-    // Dedicated full-screen NFC card writer (only opened via [SPACE] / Play-Pause,
-    // never prompted during normal browsing or playback).
-    NfcCardWriter {
-        id: cardWriter
-        anchors.fill: parent
-        z: 10
-        orderedLabel: "Play in Order"
-        shuffleLabel: "Shuffle"
-        onClosed: fileList.forceActiveFocus()
     }
 }
