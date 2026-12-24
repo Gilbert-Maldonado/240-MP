@@ -113,12 +113,15 @@ public:
 signals:
     void readerConnectedChanged();
     void cardStateChanged();
-    void playbackRequested(const QString &videoPath);
+    // A tapped card mapped to a local file, playlist, or stream URL.
+    // mode is the optional line-3 token (e.g. "shuffle"), empty when absent.
+    void playbackRequested(const QString &videoPath, const QString &mode, const QString &title);
     // A tapped card whose ref belongs to another module (e.g. a Plex guid). The
     // receiving view routes to moduleId's entry point; ref and mode are passed
     // through untouched. Kept separate from playbackRequested so the file/stream
     // playback path is unaffected.
-    void cardHandoffRequested(const QString &moduleId, const QString &ref, const QString &mode);
+    void cardHandoffRequested(const QString &moduleId, const QString &ref,
+                              const QString &mode, const QString &title);
     // A card tapped while capture was armed. existingTitle is non-empty when the
     // card already maps to something, so the writer can confirm before replacing.
     void cardCaptured(const QString &uid, const QString &existingTitle);

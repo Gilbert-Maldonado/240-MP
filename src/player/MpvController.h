@@ -49,6 +49,13 @@ public:
                                   // a missing list falls back to mpv's media-title.
                                   const QStringList &titles = {});
     Q_INVOKABLE void stop();
+    // Immediately terminates any running mpv process without emitting
+    // playbackEnded (used when an NFC card interrupts active playback so the
+    // outgoing Player view doesn't race the incoming navigation). Returns true
+    // on headless Linux when DisplayHandoff::releaseDeferred is still pending
+    // (playbackAborted will fire once the display is restored); false when
+    // ready immediately.
+    Q_INVOKABLE bool abortPlayback();
     Q_INVOKABLE void seekTo(int positionMs);
     Q_INVOKABLE void sendKey(const QString &key);
     Q_INVOKABLE void showOsdSkipPrompt();
@@ -81,6 +88,7 @@ signals:
     // connects one handler and branches on `reason`, so it can never silently drop
     // a case the way an unhandled per-reason signal would.
     void playbackEnded(int finalPositionMs, int finalDurationMs, const QString &reason);
+    void playbackAborted();
 
     void skipRequested();
     // The OSC's SUBTITLE button when the sub is burned into the stream and mpv

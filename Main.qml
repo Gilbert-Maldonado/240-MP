@@ -209,6 +209,131 @@ Window {
     property var appNavStack: []
     property var appCurrentParams: ({})
     property bool _startupNavigated: false
+    // True while the currently loaded module was launched by an NFC card tap.
+    // Subsequent NFC taps replace it in place rather than stacking killed cards
+    // on appNavStack, so backing out always returns to where the user was before.
+    property bool _currentIsNfcLaunch: false
+    property var _pendingNfcLaunch: null
+
+    function isOnNfcTapScreen() {
+        return moduleLoader.item
+            && moduleLoader.item.moduleId === "com.240mp.nfc_reader"
+            && !root._currentIsNfcLaunch
+    }
+
+    function cancelPendingNfcLaunch() {
+        nfcDwellTimer.stop()
+        root._pendingNfcLaunch = null
+    }
+
+    function queueNfcLaunch(launch) {
+        // Don't interrupt a running takeover/console script (it may own the display).
+        if (scriptsBackend && scriptsBackend.scriptBusy) return
+        root._pendingNfcLaunch = launch
+        if (root.isOnNfcTapScreen()) {
+            // Dwell briefly on the matched-cassette state (PLAYING ► + title) so
+            // taps on the NFC screen keep their on-screen confirmation.
+            nfcDwellTimer.restart()
+        } else {
+            nfcDwellTimer.stop()
+            root.executePendingNfcLaunch()
+        }
+    }
+
+    function executePendingNfcLaunch() {
+        if (!root._pendingNfcLaunch) return
+        idleTracker.mpvActive = false
+        idleTracker.resetActivity()
+        root.dismissScreenSaver()
+
+        if (!root._currentIsNfcLaunch) {
+            root.appNavStack.push({
+                source: moduleLoader.source,
+                params: root.appCurrentParams,
+                listState: {}
+            })
+            root._currentIsNfcLaunch = true
+        }
+
+        // Unload the outgoing module first so its Player/view cleans up
+        // (e.g. stops companion audio, reports stopped) and cannot race with
+        // the incoming launch.
+        moduleLoader.source = ""
+
+        // Terminate any active mpv playback. On headless Linux, abortPlayback()
+        // returns true while DisplayHandoff waits 200 ms for KMS to settle,
+        // then emits playbackAborted -> finishNfcLaunch().
+        if (mpvController.abortPlayback()) return
+        root.finishNfcLaunch()
+    }
+
+    function finishNfcLaunch() {
+        var launch = root._pendingNfcLaunch
+        if (!launch) return
+        root._pendingNfcLaunch = null
+
+        var entry = (launch.type === "handoff")
+            ? appCore.module_entry_point(launch.moduleId)
+            : appCore.module_entry_point("com.240mp.nfc_reader")
+
+        if (entry === "") {
+            root._currentIsNfcLaunch = false
+            if (root.appNavStack.length > 0) {
+                var prev = root.appNavStack.pop()
+                root.appCurrentParams = prev.params
+                moduleLoader.setSource(prev.source, { "navParams": prev.params, "navListState": prev.listState || {} })
+            }
+            return
+        }
+
+        var params = (launch.type === "handoff")
+            ? {
+                cardRef:   launch.ref,
+                cardMode:  launch.mode,
+                cardTitle: launch.title
+            }
+            : {
+                directPlay: {
+                    videoPath: launch.videoPath,
+                    cardMode:  launch.mode,
+                    title:     launch.title
+                }
+            }
+
+        root.appCurrentParams = params
+        moduleLoader.setSource(entry, { "navParams": params })
+    }
+
+    Timer {
+        id: nfcDwellTimer
+        interval: 1200
+        repeat: false
+        onTriggered: root.executePendingNfcLaunch()
+    }
+
+    // --- GLOBAL NFC CARD ROUTING ---
+    // Matched NFC taps work from anywhere in the app and interrupt any currently
+    // playing media to start the scanned card's media.
+    Connections {
+        target: typeof nfcReaderBackend !== "undefined" ? nfcReaderBackend : null
+        function onPlaybackRequested(videoPath, mode, title) {
+            root.queueNfcLaunch({
+                type:      "direct",
+                videoPath: videoPath,
+                mode:      mode || "",
+                title:     title || ""
+            })
+        }
+        function onCardHandoffRequested(moduleId, ref, mode, title) {
+            root.queueNfcLaunch({
+                type:     "handoff",
+                moduleId: moduleId,
+                ref:      ref,
+                mode:     mode || "",
+                title:    title || ""
+            })
+        }
+    }
 
     // --- MPV PLAYBACK TRACKING ---
     // Block the screen saver while mpv is playing so it never flashes during or
@@ -227,6 +352,9 @@ Window {
             idleTracker.mpvActive = false
             idleTracker.resetActivity()
             root.dismissScreenSaver()
+        }
+        function onPlaybackAborted() {
+            root.finishNfcLaunch()
         }
     }
 
@@ -278,12 +406,16 @@ Window {
             ignoreUnknownSignals: true
 
             function onNavigateTo(path, params, listState) {
+                root.cancelPendingNfcLaunch()
+                root._currentIsNfcLaunch = false
                 root.appNavStack.push({ source: moduleLoader.source, params: root.appCurrentParams, listState: listState || {} })
                 root.appCurrentParams = params || {}
                 moduleLoader.setSource(path, { "navParams": params || {} })
             }
 
             function onGoBack() {
+                root.cancelPendingNfcLaunch()
+                root._currentIsNfcLaunch = false
                 if (root.appNavStack.length === 0) return
                 var prev = root.appNavStack.pop()
                 root.appCurrentParams = prev.params

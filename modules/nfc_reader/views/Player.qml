@@ -9,6 +9,8 @@ FocusScope {
 
     property string videoPath:  navParams.videoPath || ""
     property string videoTitle: navParams.title || ""
+    property string cardMode:   navParams.cardMode || ""
+    readonly property bool shuffleEnabled: cardMode === "shuffle"
 
     property bool   playbackStarted: false
     property string errorMessage:    ""
@@ -55,7 +57,7 @@ FocusScope {
         // The card's title labels a single-video card in the OSC. A playlist card
         // (.m3u, YouTube list) expands into entries that don't match this path,
         // so those fall through to each entry's own mpv title.
-        mpvController.loadAndPlay(videoPath, startMs / 1000.0, -1, subFlag, [], subtitleLangs, false, plPos, 0.0, "", false, "", false, [], 0.0, false, ytdlArgs,
+        mpvController.loadAndPlay(videoPath, startMs / 1000.0, -1, subFlag, [], subtitleLangs, false, plPos, 0.0, "", false, "", shuffleEnabled, [], 0.0, false, ytdlArgs,
                                   "", [], [videoTitle])
     }
 
@@ -161,24 +163,26 @@ FocusScope {
             var pos   = lastKnownPositionMs || finalPositionMs
             var dur   = lastKnownDurationMs || finalDurationMs
             var plPos = lastKnownPlaylistPos
-            if (isPlaylist(videoPath)) {
-                // The per-item duration can't tell "finished the list" from
-                // "finished one video of it", but the exit reason can: mpv only
-                // ends with "eof" when the final item played to its end (a quit
-                // mid-list leaves a trailing quit/stop end-file event). A
-                // completed playlist clears its resume point like a completed
-                // single video; anything else saves item + timecode.
-                if (reason === "eof")
-                    nfcReaderBackend.clearPosition(videoPath)
-                else if (pos > 0 || plPos >= 0)
-                    nfcReaderBackend.savePosition(videoPath, pos, plPos)
-            } else {
-                // Same completion rule as local_files: near the end clears the
-                // resume point, meaningful progress saves it.
-                if (dur > 0 && pos >= dur * 0.95)
-                    nfcReaderBackend.clearPosition(videoPath)
-                else if (pos > 5000)
-                    nfcReaderBackend.savePosition(videoPath, pos, -1)
+            if (!shuffleEnabled) {
+                if (isPlaylist(videoPath)) {
+                    // The per-item duration can't tell "finished the list" from
+                    // "finished one video of it", but the exit reason can: mpv only
+                    // ends with "eof" when the final item played to its end (a quit
+                    // mid-list leaves a trailing quit/stop end-file event). A
+                    // completed playlist clears its resume point like a completed
+                    // single video; anything else saves item + timecode.
+                    if (reason === "eof")
+                        nfcReaderBackend.clearPosition(videoPath)
+                    else if (pos > 0 || plPos >= 0)
+                        nfcReaderBackend.savePosition(videoPath, pos, plPos)
+                } else {
+                    // Same completion rule as local_files: near the end clears the
+                    // resume point, meaningful progress saves it.
+                    if (dur > 0 && pos >= dur * 0.95)
+                        nfcReaderBackend.clearPosition(videoPath)
+                    else if (pos > 5000)
+                        nfcReaderBackend.savePosition(videoPath, pos, -1)
+                }
             }
             goBack()
         }
@@ -203,6 +207,13 @@ FocusScope {
         // mpv without an --slang preference — same behavior as local_files.
         var subLangString = appCore.get_setting(moduleRoot.moduleId, "sub_lang") || "-"
         subtitleLangs = (subLangString !== "-") ? [subLangString] : []
+
+        // Shuffled playlists start fresh & random: a sequential playlist index
+        // is meaningless once order is randomized.
+        if (shuffleEnabled) {
+            play(0, -1)
+            return
+        }
 
         resumeSetting = appCore.get_setting(moduleRoot.moduleId, "resume_playback") || "ask"
         if (resumeSetting === "no") {

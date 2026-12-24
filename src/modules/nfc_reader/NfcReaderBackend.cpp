@@ -711,9 +711,8 @@ void NfcReaderBackend::onSampled(bool readerConnected, const QString &uid, const
     }
     if (!readerConnected) return;
 
-    // Card-write capture is handled ahead of the module-active gate below,
-    // because arming happens from another module's screen (e.g. a Plex item
-    // detail page) where this module is by definition not active.
+    // Card-write capture is handled ahead of playback so tapping a card while
+    // writing it never launches media.
     if (m_captureArmed) {
         if (uid.isEmpty()) { m_lastUid.clear(); return; }
         if (uid == m_lastUid) return;
@@ -724,15 +723,6 @@ void NfcReaderBackend::onSampled(bool readerConnected, const QString &uid, const
         scanTagsDir();
         qDebug("[NfcReader] Card captured for writing: %s", qPrintable(normalizedUid));
         emit cardCaptured(normalizedUid, mappedTitleForUid(normalizedUid));
-        return;
-    }
-
-    // Outside the module, card events must have no effect — but keep tracking
-    // the UID silently so a card already resting on the reader when the module
-    // opens is not treated as a fresh tap; it must be lifted and re-tapped,
-    // same as a card left on the reader after playback ends.
-    if (!m_moduleActive) {
-        m_lastUid = uid;
         return;
     }
 
@@ -752,19 +742,12 @@ void NfcReaderBackend::onSampled(bool readerConnected, const QString &uid, const
     QString normalizedUid = normalizeUid(uid);
     qDebug("[NfcReader] Card detected: %s", qPrintable(normalizedUid));
 
-    if (m_playbackActive) {
-        qDebug("[NfcReader] Playback active - ignoring card");
-        return;
-    }
-
+    // Re-scan on each fresh tap so edits to tag files (paths or line-3 mode
+    // tokens like "shuffle") take effect even when tapping from outside the
+    // NFC Reader module. Cheap (tiny dir) and naturally rate-limited by the
+    // uid == m_lastUid early return above.
+    scanTagsDir();
     auto it = m_mapping.constFind(normalizedUid);
-    if (it == m_mapping.constEnd() || it->path.isEmpty()) {
-        // Unknown or not-yet-mapped card: the user may have just added or
-        // edited a tag file. Re-scan once before deciding. Cheap (tiny dir)
-        // and naturally rate-limited by the uid == m_lastUid early return.
-        scanTagsDir();
-        it = m_mapping.constFind(normalizedUid);
-    }
 
     if (it != m_mapping.constEnd() && !it->path.isEmpty()) {
         // A ref whose scheme belongs to another module is handed off to it rather
@@ -775,7 +758,8 @@ void NfcReaderBackend::onSampled(bool readerConnected, const QString &uid, const
             if (!m_appCore || !m_appCore->is_module_enabled(handoffModule)) {
                 qWarning("[NfcReader] Card %s needs %s, which is not enabled",
                          qPrintable(normalizedUid), qPrintable(handoffModule));
-                setCardState("unmatched", normalizedUid);
+                if (m_moduleActive && !m_playbackActive)
+                    setCardState("unmatched", normalizedUid);
                 return;
             }
             qDebug("[NfcReader] Handoff: %s -> %s (%s%s)", qPrintable(normalizedUid),
@@ -783,16 +767,21 @@ void NfcReaderBackend::onSampled(bool readerConnected, const QString &uid, const
                    it->mode.isEmpty() ? "" : qPrintable(", mode " + it->mode));
             m_playbackActive = true;
             setCardState("matched", normalizedUid, it->title);
-            emit cardHandoffRequested(handoffModule, it->path, it->mode);
+            emit cardHandoffRequested(handoffModule, it->path, it->mode, it->title);
             return;
         }
 
         QString resolvedPath = resolveVideoPath(it->path);
-        qDebug("[NfcReader] Mapping found: %s -> %s", qPrintable(normalizedUid), qPrintable(resolvedPath));
+        qDebug("[NfcReader] Mapping found: %s -> %s%s", qPrintable(normalizedUid),
+               qPrintable(resolvedPath),
+               it->mode.isEmpty() ? "" : qPrintable(" (" + it->mode + ")"));
         m_playbackActive = true;
         setCardState("matched", normalizedUid, it->title);
-        emit playbackRequested(resolvedPath);
-    } else {
+        emit playbackRequested(resolvedPath, it->mode, it->title);
+    } else if (m_moduleActive && !m_playbackActive) {
+        // Only surface unmatched cards and create stub files when the user is
+        // actively on the NFC Reader tap screen, so an accidental stray tag
+        // while browsing or watching media never interrupts or litters stubs.
         if (it == m_mapping.constEnd()) {
             qWarning("[NfcReader] No tag file for UID %s - creating stub", qPrintable(normalizedUid));
             writeStubFile(normalizedUid);
@@ -801,5 +790,8 @@ void NfcReaderBackend::onSampled(bool readerConnected, const QString &uid, const
                      qPrintable(normalizedUid), qPrintable(it->title));
         }
         setCardState("unmatched", normalizedUid);
+    } else {
+        qDebug("[NfcReader] Unmatched card %s ignored outside NFC tap screen",
+               qPrintable(normalizedUid));
     }
 }

@@ -118,6 +118,12 @@ FocusScope {
     }
 
     Component.onCompleted: {
+        if (navParams && navParams.directPlay) {
+            // Launched directly into playback by a global NFC card scan.
+            // Skip Items.qml so backing out unwinds to the previous app screen.
+            navigateToView("Player.qml", navParams.directPlay)
+            return
+        }
         if (nfcReaderBackend.available) {
             nfcReaderBackend.setModuleActive(true)
             nfcReaderBackend.reloadMapping()
@@ -125,6 +131,10 @@ FocusScope {
         }
     }
 
-    // Card taps must do nothing once the user leaves the module.
-    Component.onDestruction: nfcReaderBackend.setModuleActive(false)
+    // Track whether the NFC tap screen itself is active (used to gate
+    // unmatched-card feedback and stub creation).
+    Component.onDestruction: {
+        if (!navParams || !navParams.directPlay)
+            nfcReaderBackend.setModuleActive(false)
+    }
 }

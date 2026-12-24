@@ -82,6 +82,11 @@ FocusScope {
             ambientModeBackend.startAudio([audioPath], false)
     }
 
+    Component.onDestruction: {
+        if (ambientModeBackend)
+            ambientModeBackend.stopAudio()
+    }
+
     Rectangle {
         anchors.fill: parent
         color: "black"

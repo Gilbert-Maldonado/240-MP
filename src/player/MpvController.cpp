@@ -514,6 +514,42 @@ void MpvController::stop() {
     }
 }
 
+bool MpvController::abortPlayback() {
+    const bool wasHeadless = m_headlessMode && m_handoff
+                             && m_handoff->isHeldBy(QLatin1String(kHandoffOwner));
+    if (m_process) {
+        m_process->disconnect();
+        if (m_process->state() != QProcess::NotRunning) {
+            m_process->terminate();
+            if (!m_process->waitForFinished(1000)) {
+                m_process->kill();
+                m_process->waitForFinished(500);
+            }
+        }
+        m_process->deleteLater();
+        m_process = nullptr;
+    }
+    m_connectTimer->stop();
+    m_watchdogTimer->stop();
+    m_ipc->abort();
+    QFile::remove(m_socketPath);
+    m_position    = 0;
+    m_duration    = 0;
+    m_playlistPos = -1;
+    m_paused      = false;
+    m_lastEndFileReason.clear();
+    m_pendingStartClear = false;
+    if (wasHeadless) {
+        m_handoff->releaseDeferred(QLatin1String(kHandoffOwner), [this]() {
+            m_headlessMode = false;
+            emit playbackAborted();
+        });
+        return true;
+    }
+    m_headlessMode = false;
+    return false;
+}
+
 void MpvController::seekTo(int positionMs) {
     sendCommand({"seek", positionMs / 1000.0, "absolute+exact"});
 }
