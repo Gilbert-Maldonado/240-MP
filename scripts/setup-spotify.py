@@ -11,6 +11,7 @@ Uses Python 3 standard library only (no pip installs required).
 """
 
 import base64
+import getpass
 import json
 import os
 import platform
@@ -69,7 +70,7 @@ def main() -> int:
     print("(Make sure the shop's Spotify Premium email is in the app's User Management allowlist.)\n")
 
     client_id = input("Spotify Client ID: ").strip()
-    client_secret = input("Spotify Client Secret: ").strip()
+    client_secret = getpass.getpass("Spotify Client Secret (hidden): ").strip()
     if not client_id or not client_secret:
         print("Error: Client ID and Client Secret are required.", file=sys.stderr)
         return 1
@@ -129,7 +130,8 @@ def main() -> int:
         "access_token": access_token,
         "expires_at": int(time.time()) + expires_in,
     }
-    with open(out_path, "w", encoding="utf-8") as f:
+    fd = os.open(out_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
         json.dump(payload, f, indent=2)
         f.write("\n")
     os.chmod(out_path, 0o600)

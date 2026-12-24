@@ -101,6 +101,8 @@ void SpotifyBackend::saveAuth() {
                  qPrintable(authFilePath()), qPrintable(f.errorString()));
         return;
     }
+    // Enforce owner-only permissions before writing secrets to disk.
+    f.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
     QJsonObject obj;
     obj["client_id"]     = m_clientId;
     obj["client_secret"] = m_clientSecret;
@@ -109,8 +111,6 @@ void SpotifyBackend::saveAuth() {
     obj["expires_at"]    = m_expiresAt;
     f.write(QJsonDocument(obj).toJson(QJsonDocument::Indented));
     f.close();
-    // Owner-only permissions so secrets stay private on disk.
-    f.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
 }
 
 void SpotifyBackend::onSettingChanged(const QString &moduleId, const QString &key, const QVariant &value) {
