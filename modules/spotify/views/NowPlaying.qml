@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Effects
 
 FocusScope {
     id: spotifyRoot
@@ -6,8 +7,16 @@ FocusScope {
     property var navParams: ({})
     signal goBack()
 
-    property string shopName: "Violet Vintage"
+    property string standbyTitle: "SPOTIFY"
     property string clockText: ""
+
+    function loadDisplaySettings() {
+        var cfg = appCore.get_settings()
+        var mod = (cfg.modules && cfg.modules[moduleRoot.moduleId]) || {}
+        var title = mod.standby_title || mod.shop_name || ""
+        standbyTitle = title !== "" ? title : "SPOTIFY"
+        return parseInt(mod.poll_interval || "5") || 5
+    }
 
     focus: true
 
@@ -53,11 +62,7 @@ FocusScope {
         // pattern as Weather.qml).
         idleTracker.mpvActive = true
 
-        var cfg = appCore.get_settings()
-        var mod = (cfg.modules && cfg.modules[moduleRoot.moduleId]) || {}
-        if (mod.shop_name && mod.shop_name !== "")
-            shopName = mod.shop_name
-        var pollSec = parseInt(mod.poll_interval || "5") || 5
+        var pollSec = loadDisplaySettings()
         spotifyBackend.start(pollSec)
     }
 
@@ -74,6 +79,7 @@ FocusScope {
             goBack()
             event.accepted = true
         } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+            loadDisplaySettings()
             spotifyBackend.refreshNow()
             event.accepted = true
         }
@@ -83,6 +89,29 @@ FocusScope {
     Rectangle {
         anchors.fill: parent
         color: root.surfaceColor
+    }
+
+    // Optional full-screen custom standby image (e.g. ~/.local/share/240-MP/spotify_standby.png).
+    // When present and nothing is playing, renders edge-to-edge on black without
+    // chrome so custom VHS sleeve artwork fills the CRT cleanly.
+    Rectangle {
+        id: customStandbyLayer
+        visible: spotifyBackend.configured
+                 && !spotifyBackend.active
+                 && spotifyBackend.standbyImageUrl !== ""
+                 && spotifyBackend.errorMessage === ""
+        anchors.fill: parent
+        color: "black"
+        z: 5
+
+        Image {
+            anchors.fill: parent
+            source: spotifyBackend.standbyImageUrl
+            fillMode: Image.PreserveAspectFit
+            asynchronous: true
+            cache: false
+            smooth: true
+        }
     }
 
     // -------------------------------------------------------------------------
@@ -224,41 +253,64 @@ FocusScope {
             }
         }
 
-        // --- STATE 2: STANDBY ("VIOLET VINTAGE") ---
+        // --- STATE 2: STANDBY (VCR OSD cassette + highlighted title bar) ---
         Column {
-            visible: spotifyBackend.configured && !spotifyBackend.active
+            visible: spotifyBackend.configured
+                     && !spotifyBackend.active
+                     && !customStandbyLayer.visible
             anchors.centerIn: parent
             width: parent.width
-            spacing: root.sh * 0.028
+            spacing: root.sh * 0.045
 
-            // Retro top accent bar
-            Rectangle {
-                width: parent.width * 0.62
-                height: Math.max(2, Math.round(root.sh * 0.005))
-                color: root.accentColor
-                opacity: 0.75
+            // Centered VHS icon + highlighted title block (matches Video 1 OSD)
+            Row {
                 anchors.horizontalCenter: parent.horizontalCenter
-            }
+                spacing: root.sw * 0.025
 
-            Text {
-                text: spotifyRoot.shopName
-                color: root.accentColor
-                font.family: root.globalFont
-                font.capitalization: Font.AllUppercase
-                font.pixelSize: root.sh * 0.075
-                horizontalAlignment: Text.AlignHCenter
-                width: parent.width
-                wrapMode: Text.WordWrap
-                anchors.horizontalCenter: parent.horizontalCenter
-            }
+                Item {
+                    id: vhsIconBox
+                    width: vhsIconImg.width
+                    height: titleHighlight.height
+                    anchors.verticalCenter: parent.verticalCenter
 
-            // Retro bottom accent bar
-            Rectangle {
-                width: parent.width * 0.62
-                height: Math.max(2, Math.round(root.sh * 0.005))
-                color: root.accentColor
-                opacity: 0.75
-                anchors.horizontalCenter: parent.horizontalCenter
+                    Image {
+                        id: vhsIconImg
+                        visible: false
+                        height: titleHighlight.height * 0.92
+                        sourceSize.height: Math.max(16, Math.round(height))
+                        source: "../assets/images/vhs.svg"
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+
+                    MultiEffect {
+                        anchors.fill: vhsIconImg
+                        source: vhsIconImg
+                        colorization: 1.0
+                        colorizationColor: root.primaryColor
+                    }
+                }
+
+                Rectangle {
+                    id: titleHighlight
+                    color: root.accentColor
+                    width: Math.min(safeArea.width - vhsIconBox.width - root.sw * 0.04,
+                                    standbyTitleText.implicitWidth + root.sw * 0.04)
+                    height: standbyTitleText.implicitHeight + root.sh * 0.026
+                    anchors.verticalCenter: parent.verticalCenter
+
+                    Text {
+                        id: standbyTitleText
+                        anchors.centerIn: parent
+                        width: Math.min(implicitWidth, parent.width - root.sw * 0.025)
+                        text: spotifyRoot.standbyTitle
+                        color: root.surfaceColor
+                        font.family: root.globalFont
+                        font.capitalization: Font.AllUppercase
+                        font.pixelSize: root.sh * 0.068
+                        horizontalAlignment: Text.AlignHCenter
+                        elide: Text.ElideRight
+                    }
+                }
             }
 
             Text {
@@ -269,18 +321,10 @@ FocusScope {
                     ? root.primaryColor : root.secondaryColor
                 font.family: root.globalFont
                 font.capitalization: Font.AllUppercase
-                font.pixelSize: root.sh * 0.033
+                font.pixelSize: root.sh * 0.031
                 horizontalAlignment: Text.AlignHCenter
                 width: parent.width
                 wrapMode: Text.WordWrap
-                anchors.horizontalCenter: parent.horizontalCenter
-            }
-
-            Text {
-                text: "CH 03   SP   STEREO"
-                color: root.tertiaryColor
-                font.family: root.globalFont
-                font.pixelSize: root.sh * 0.026
                 anchors.horizontalCenter: parent.horizontalCenter
             }
         }
@@ -415,9 +459,10 @@ FocusScope {
 
                 // Subtle shop branding + transient warning line
                 Text {
+                    visible: spotifyBackend.errorMessage !== "" || spotifyRoot.standbyTitle !== "SPOTIFY"
                     text: spotifyBackend.errorMessage !== ""
                         ? spotifyBackend.errorMessage
-                        : spotifyRoot.shopName
+                        : spotifyRoot.standbyTitle
                     color: spotifyBackend.errorMessage !== ""
                         ? root.accentColor : root.tertiaryColor
                     font.family: root.globalFont

@@ -52,6 +52,7 @@ SpotifyBackend::SpotifyBackend(const QString &dataRoot, QObject *parent)
     connect(m_tickTimer, &QTimer::timeout, this, &SpotifyBackend::onTick);
 
     loadAuth();
+    detectStandbyImage();
 }
 
 SpotifyBackend::~SpotifyBackend() {
@@ -113,6 +114,27 @@ void SpotifyBackend::saveAuth() {
     f.close();
 }
 
+void SpotifyBackend::detectStandbyImage() {
+    static const QStringList kNames = {
+        QStringLiteral("spotify_standby.png"),
+        QStringLiteral("spotify_standby.jpg"),
+        QStringLiteral("spotify_standby.jpeg"),
+        QStringLiteral("spotify_standby.webp"),
+    };
+    QString found;
+    for (const QString &name : kNames) {
+        const QString full = m_dataRoot + "/" + name;
+        if (QFile::exists(full)) {
+            found = QUrl::fromLocalFile(full).toString();
+            break;
+        }
+    }
+    if (found != m_standbyImageUrl) {
+        m_standbyImageUrl = found;
+        emit stateChanged();
+    }
+}
+
 void SpotifyBackend::onSettingChanged(const QString &moduleId, const QString &key, const QVariant &value) {
     if (moduleId != QLatin1String("com.240mp.spotify")) return;
     if (key == QLatin1String("poll_interval")) {
@@ -126,6 +148,7 @@ void SpotifyBackend::start(int pollIntervalSec) {
     m_pollIntervalMs = qBound(3, pollIntervalSec, 60) * 1000;
     m_running = true;
     m_errorMessage.clear();
+    detectStandbyImage();
 
     if (!loadAuth()) {
         qInfo("[Spotify] No credentials at %s", qPrintable(authFilePath()));
@@ -153,6 +176,7 @@ void SpotifyBackend::stop() {
 
 void SpotifyBackend::refreshNow() {
     if (!m_running) return;
+    detectStandbyImage();
     if (!m_configured && !loadAuth()) return;
     if (!m_pollTimer->isActive()) m_pollTimer->start();
     if (!m_tickTimer->isActive()) m_tickTimer->start();

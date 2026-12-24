@@ -18,9 +18,10 @@ class SpotifyBackend : public QObject {
     Q_PROPERTY(QString artistName   READ artistName   NOTIFY stateChanged)
     Q_PROPERTY(QString albumName    READ albumName    NOTIFY stateChanged)
     Q_PROPERTY(QString albumArtUrl  READ albumArtUrl  NOTIFY stateChanged)
-    Q_PROPERTY(int     progressMs   READ progressMs   NOTIFY progressChanged)
-    Q_PROPERTY(int     durationMs   READ durationMs   NOTIFY stateChanged)
-    Q_PROPERTY(QString errorMessage READ errorMessage NOTIFY stateChanged)
+    Q_PROPERTY(int     progressMs       READ progressMs       NOTIFY progressChanged)
+    Q_PROPERTY(int     durationMs       READ durationMs       NOTIFY stateChanged)
+    Q_PROPERTY(QString errorMessage     READ errorMessage     NOTIFY stateChanged)
+    Q_PROPERTY(QString standbyImageUrl  READ standbyImageUrl  NOTIFY stateChanged)
 
 public:
     explicit SpotifyBackend(const QString &dataRoot, QObject *parent = nullptr);
@@ -33,9 +34,10 @@ public:
     QString artistName()   const { return m_artistName; }
     QString albumName()    const { return m_albumName; }
     QString albumArtUrl()  const { return m_albumArtUrl; }
-    int     progressMs()   const { return m_progressMs; }
-    int     durationMs()   const { return m_durationMs; }
-    QString errorMessage() const { return m_errorMessage; }
+    int     progressMs()      const { return m_progressMs; }
+    int     durationMs()      const { return m_durationMs; }
+    QString errorMessage()    const { return m_errorMessage; }
+    QString standbyImageUrl() const { return m_standbyImageUrl; }
 
     Q_INVOKABLE void    start(int pollIntervalSec = 5);
     Q_INVOKABLE void    stop();
@@ -52,6 +54,7 @@ public slots:
 private:
     bool loadAuth();
     void saveAuth();
+    void detectStandbyImage();
     void poll();
     void refreshAccessToken();
     void fetchCurrentlyPlaying(bool allowRetryOn401);
@@ -85,4 +88,5 @@ private:
     int     m_progressMs = 0;
     int     m_durationMs = 0;
     QString m_errorMessage;
+    QString m_standbyImageUrl;
 };
