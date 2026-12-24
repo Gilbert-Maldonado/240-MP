@@ -12,6 +12,10 @@
 #include <QUrl>
 #include <QUrlQuery>
 
+#ifdef Q_OS_LINUX
+#include <resolv.h>
+#endif
+
 namespace {
 constexpr char kAuthFileName[] = "spotify_auth.json";
 constexpr char kTokenUrl[]     = "https://accounts.spotify.com/api/token";
@@ -144,9 +148,23 @@ void SpotifyBackend::onSettingChanged(const QString &moduleId, const QString &ke
     }
 }
 
+void SpotifyBackend::resetNetworkManager() {
+#ifdef Q_OS_LINUX
+    // Reload /etc/resolv.conf in case 240mp started before DHCP/Wi-Fi populated DNS.
+    res_init();
+#endif
+    if (m_nam) {
+        m_nam->clearConnectionCache();
+        m_nam->clearAccessCache();
+        m_nam->deleteLater();
+    }
+    m_nam = new QNetworkAccessManager(this);
+}
+
 void SpotifyBackend::start(int pollIntervalSec) {
     m_pollIntervalMs = qBound(3, pollIntervalSec, 60) * 1000;
     m_running = true;
+    m_consecutiveErrors = 0;
     m_errorMessage.clear();
     detectStandbyImage();
 
@@ -184,8 +202,8 @@ void SpotifyBackend::refreshNow() {
         m_activeReply = nullptr;
     }
     m_refreshingToken = false;
-    m_nam->clearConnectionCache();
-    m_nam->clearAccessCache();
+    m_consecutiveErrors = 0;
+    resetNetworkManager();
     if (!m_pollTimer->isActive()) m_pollTimer->start();
     if (!m_tickTimer->isActive()) m_tickTimer->start();
     poll();
@@ -228,6 +246,7 @@ void SpotifyBackend::refreshAccessToken() {
 
     QNetworkRequest req{QUrl(QLatin1String(kTokenUrl))};
     req.setTransferTimeout(10000);
+    req.setAttribute(QNetworkRequest::Http2AllowedAttribute, false);
     req.setHeader(QNetworkRequest::ContentTypeHeader,
                   QStringLiteral("application/x-www-form-urlencoded"));
     const QByteArray basic = (m_clientId + ":" + m_clientSecret).toUtf8().toBase64();
@@ -252,12 +271,14 @@ void SpotifyBackend::refreshAccessToken() {
         if (reply->error() != QNetworkReply::NoError || status < 200 || status >= 300) {
             qWarning("[Spotify] Token refresh failed (HTTP %d): %s",
                      status, qPrintable(reply->errorString()));
-            m_nam->clearConnectionCache();
-            m_nam->clearAccessCache();
-            if (status == 400 || status == 401)
+            if (status == 400 || status == 401) {
                 setError(QStringLiteral("SPOTIFY AUTH EXPIRED — RE-RUN SETUP-SPOTIFY.PY"));
-            else
-                setError(QStringLiteral("CANNOT REACH SPOTIFY — RETRYING..."));
+            } else {
+                m_consecutiveErrors++;
+                resetNetworkManager();
+                if (m_consecutiveErrors >= 3)
+                    setError(QStringLiteral("CANNOT REACH SPOTIFY — RETRYING..."));
+            }
             return;
         }
 
@@ -286,6 +307,7 @@ void SpotifyBackend::fetchCurrentlyPlaying(bool allowRetryOn401) {
 
     QNetworkRequest req{QUrl(QLatin1String(kNowPlayingUrl))};
     req.setTransferTimeout(10000);
+    req.setAttribute(QNetworkRequest::Http2AllowedAttribute, false);
     req.setRawHeader("Authorization", "Bearer " + m_accessToken.toUtf8());
 
     QNetworkReply *reply = m_nam->get(req);
@@ -320,6 +342,7 @@ void SpotifyBackend::fetchCurrentlyPlaying(bool allowRetryOn401) {
 
         if (status == 204) {
             // Nothing currently playing -> standby screen.
+            m_consecutiveErrors = 0;
             const bool changed = m_active || m_isPlaying || !m_errorMessage.isEmpty();
             m_active = false;
             m_isPlaying = false;
@@ -331,14 +354,18 @@ void SpotifyBackend::fetchCurrentlyPlaying(bool allowRetryOn401) {
         if (reply->error() != QNetworkReply::NoError || status < 200 || status >= 300) {
             qWarning("[Spotify] Poll failed (HTTP %d): %s",
                      status, qPrintable(reply->errorString()));
-            m_nam->clearConnectionCache();
-            m_nam->clearAccessCache();
-            if (status == 403)
+            if (status == 403) {
                 setError(QStringLiteral("SPOTIFY FORBIDDEN (CHECK PREMIUM & DASHBOARD ALLOWLIST)"));
-            else
-                setError(QStringLiteral("CONNECTION ISSUE — RETRYING..."));
+            } else {
+                m_consecutiveErrors++;
+                resetNetworkManager();
+                if (m_consecutiveErrors >= 3)
+                    setError(QStringLiteral("CONNECTION ISSUE — RETRYING..."));
+            }
             return;
         }
+
+        m_consecutiveErrors = 0;
 
         const QJsonObject root = QJsonDocument::fromJson(reply->readAll()).object();
         const QJsonObject item = root["item"].toObject();

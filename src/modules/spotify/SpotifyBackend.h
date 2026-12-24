@@ -55,6 +55,7 @@ private:
     bool loadAuth();
     void saveAuth();
     void detectStandbyImage();
+    void resetNetworkManager();
     void poll();
     void refreshAccessToken();
     void fetchCurrentlyPlaying(bool allowRetryOn401);
@@ -67,6 +68,7 @@ private:
     QTimer                *m_pollTimer = nullptr;
     QTimer                *m_tickTimer = nullptr;
     int                    m_pollIntervalMs = 5000;
+    int                    m_consecutiveErrors = 0;
     bool                   m_running = false;
     bool                   m_refreshingToken = false;
 
