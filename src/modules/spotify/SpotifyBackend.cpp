@@ -177,7 +177,15 @@ void SpotifyBackend::stop() {
 void SpotifyBackend::refreshNow() {
     if (!m_running) return;
     detectStandbyImage();
-    if (!m_configured && !loadAuth()) return;
+    if (!loadAuth()) return;
+    if (m_activeReply) {
+        m_activeReply->abort();
+        m_activeReply->deleteLater();
+        m_activeReply = nullptr;
+    }
+    m_refreshingToken = false;
+    m_nam->clearConnectionCache();
+    m_nam->clearAccessCache();
     if (!m_pollTimer->isActive()) m_pollTimer->start();
     if (!m_tickTimer->isActive()) m_tickTimer->start();
     poll();
@@ -219,6 +227,7 @@ void SpotifyBackend::refreshAccessToken() {
     m_refreshingToken = true;
 
     QNetworkRequest req{QUrl(QLatin1String(kTokenUrl))};
+    req.setTransferTimeout(10000);
     req.setHeader(QNetworkRequest::ContentTypeHeader,
                   QStringLiteral("application/x-www-form-urlencoded"));
     const QByteArray basic = (m_clientId + ":" + m_clientSecret).toUtf8().toBase64();
@@ -243,6 +252,8 @@ void SpotifyBackend::refreshAccessToken() {
         if (reply->error() != QNetworkReply::NoError || status < 200 || status >= 300) {
             qWarning("[Spotify] Token refresh failed (HTTP %d): %s",
                      status, qPrintable(reply->errorString()));
+            m_nam->clearConnectionCache();
+            m_nam->clearAccessCache();
             if (status == 400 || status == 401)
                 setError(QStringLiteral("SPOTIFY AUTH EXPIRED — RE-RUN SETUP-SPOTIFY.PY"));
             else
@@ -274,6 +285,7 @@ void SpotifyBackend::fetchCurrentlyPlaying(bool allowRetryOn401) {
     if (!m_running || m_accessToken.isEmpty()) return;
 
     QNetworkRequest req{QUrl(QLatin1String(kNowPlayingUrl))};
+    req.setTransferTimeout(10000);
     req.setRawHeader("Authorization", "Bearer " + m_accessToken.toUtf8());
 
     QNetworkReply *reply = m_nam->get(req);
@@ -319,6 +331,8 @@ void SpotifyBackend::fetchCurrentlyPlaying(bool allowRetryOn401) {
         if (reply->error() != QNetworkReply::NoError || status < 200 || status >= 300) {
             qWarning("[Spotify] Poll failed (HTTP %d): %s",
                      status, qPrintable(reply->errorString()));
+            m_nam->clearConnectionCache();
+            m_nam->clearAccessCache();
             if (status == 403)
                 setError(QStringLiteral("SPOTIFY FORBIDDEN (CHECK PREMIUM & DASHBOARD ALLOWLIST)"));
             else
